@@ -109,6 +109,7 @@ search.addEventListener("input", () => {
         }
         const resdiv = document.getElementById(`res${i}`);
         resdiv.addEventListener("pointerup", ()=>{
+            if(!loaded) return; // [fix] objロード前に押すと、ロードが終わるまで毎フレーム例外が出て描画が止まっていた
             move_groups_trigger(i,true);
             camera_trigger(obj);
             search.blur();
@@ -357,6 +358,8 @@ container.insertAdjacentHTML("afterbegin",`
 `);
 const leave_button = document.getElementById("leave_button");
 leave_button.addEventListener("pointerdown", ()=>{ history.back(); });
+// [fix] 直接開いたときは戻る先が無く、押しても何も起きないのでボタンを出さない
+if(history.length <= 1) leave_button.remove();
 
 if(user_phone) guide_button_text.innerHTML = "操作方法";
 else guide_button_text.innerHTML = "操作方法(G)";
@@ -494,7 +497,7 @@ let sphere;
 const renderer = new THREE.WebGLRenderer({antialias: true});
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(width, height);
-renderer.setClearColor({color: 0x000000});
+renderer.setClearColor(0x000000); // [fix] 引数が {color:..} になっていた
 renderer.shadowMap.enabled = false;
 const element = renderer.domElement;
 
@@ -916,13 +919,14 @@ fetch("./locations.json")
 
 async function load_picture (i,j){
     let provec = [];
+    // [fix] 読み込み失敗時に resolve されず、矢印が出ないまま止まっていた
     function threeload(url,number,mode,quality){
         return new Promise((resolve)=>{
             if(images[number][mode][quality] == undefined){
                 new THREE.TextureLoader().load(url,(tex)=>{
                     images[number][mode][quality] = tex;
                     resolve();
-                });
+                }, undefined, ()=>{ resolve(); });
             } else {
                 resolve();
             }
@@ -1230,7 +1234,7 @@ function load_obj(mtl_file_name, obj_file_name,i){
                     }
                 }
                 resolve(root);
-            });
+            }, undefined, ()=>{ resolve(new THREE.Group()); }); // [fix] 読み込み失敗時に loaded にならず、クリックが効かなくなっていた
         });
     } else { //マテリアルあるとき
         return new Promise((resolve,reject) => {
@@ -1683,8 +1687,9 @@ function move_camera_target(){
 
         //stick描画
         const dxy = new THREE.Vector2(stick.width*0.25,stick.height*0.25).add(new THREE.Vector2(ocv.y,ocv.x));
-        stick_canvas.drawImage(stick_imgs[1], stick.width*0.05, stick.height*0.05, stick.width*0.9, stick.height*0.9);
-        stick_canvas.drawImage(stick_imgs[0], dxy.x, dxy.y, stick.width*0.5, stick.height*0.5);
+        // [fix] 画像が読めていないときに毎フレーム例外が出ないように
+        if(stick_imgs[1]) stick_canvas.drawImage(stick_imgs[1], stick.width*0.05, stick.height*0.05, stick.width*0.9, stick.height*0.9);
+        if(stick_imgs[0]) stick_canvas.drawImage(stick_imgs[0], dxy.x, dxy.y, stick.width*0.5, stick.height*0.5);
 
         const len = ocv.length();
         ocv.normalize().multiplyScalar(len/max);
@@ -1756,6 +1761,7 @@ function handleResize() {
 const stick_imgs_srcs = ["./images/stick.png","./images/stick_background.png"];
 let stick_imgs = [undefined,undefined];
 (async ()=>{
+    // [fix] 読み込み失敗時に resolve されず、描画が始まらなかった
     function imgload(number){
         return new Promise((resolve)=>{
             let img = new Image();
@@ -1764,6 +1770,7 @@ let stick_imgs = [undefined,undefined];
                 stick_imgs[number] = img;
                 resolve();
             });
+            img.addEventListener("error", ()=>{ resolve(); });
         });
     }
     await Promise.all([imgload(0),imgload(1)]);

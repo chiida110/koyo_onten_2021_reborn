@@ -1,0 +1,8 @@
+* text=auto
+*.bat text eol=crlf
+*.JPG binary
+*.jpg binary
+*.png binary
+*.obj binary
+# three.js r126 is vendored as-is (CRLF); keep it byte-identical
+/three/** -text
